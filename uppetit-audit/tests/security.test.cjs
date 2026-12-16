@@ -68,9 +68,61 @@ test('scrypt passwords round-trip, reject tampering, and preserve legacy bcrypt'
   assert.equal(await security.verifyPassword('legacy123', legacy), true);
   assert.equal(await security.verifyPassword('x'.repeat(129), legacy), false);
 });
-test('new password length boundaries', () => {
-  for (const [size, allowed] of [[14, false], [15, true], [128, true], [129, false]]) assert.equal(security.passwordIsAllowed('a'.repeat(size)), allowed);
+test('new passwords require 8–128 characters, an uppercase letter and a special character', () => {
+  for (const [size, allowed] of [[7, false], [8, true], [128, true], [129, false]]) {
+    assert.equal(security.passwordIsAllowed('A!' + 'a'.repeat(size - 2)), allowed, `length ${size}`);
+  }
+  for (const password of ['A!aaaaaa', 'Пароль#1', 'Ωbcdefg!', 'ABCDEFG!', 'A!234567']) {
+    assert.equal(security.passwordIsAllowed(password), true, password);
+  }
+  for (const password of ['', 'aaaaaaa!', 'пароль#1', 'Abcdefg1', 'Abcdefg ', 'Abcdefg\n', '12345678']) {
+    assert.equal(security.passwordIsAllowed(password), false, JSON.stringify(password));
+  }
 });
+test('password form rejects missing character requirements and submits a valid eight-character password', async () => {
+  const state = []; let cursor = 0;
+  const sent = []; const redirects = [];
+  const originalFetch = global.fetch;
+  const page = loader({
+    react: { useState(initial) {
+      const index = cursor++;
+      if (!(index in state)) state[index] = initial;
+      return [state[index], value => { state[index] = value; }];
+    }, Suspense() {} },
+    'next/navigation': { useSearchParams: () => new URLSearchParams({ token: 'x'.repeat(43) }), useRouter: () => ({ replace: path => redirects.push(path) }) },
+    '@/components/PrivacyModal': { PrivacyModal() {} },
+    '@/components/ThemeToggle': { ThemeToggle() {} },
+    '@/components/Brand': { Brand() {} },
+    '@/components/ui': { Button() {}, Field() {}, Icon() {}, LoadingState() {}, Notice() {} },
+  })('src/app/setup-password/page.tsx').default;
+  function render() { cursor = 0; return page().props.children.type(); }
+  function find(node, predicate) {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) return node.map(child => find(child, predicate)).find(Boolean);
+    if (predicate(node)) return node;
+    return find(node.props?.children, predicate);
+  }
+  function fill(password) {
+    const view = render();
+    find(view, node => node.type === 'input' && node.props.minLength === 8).props.onChange({ target: { value: password } });
+    find(view, node => node.type === 'input' && node.props.autoComplete === 'new-password' && !node.props.minLength).props.onChange({ target: { value: password } });
+    find(view, node => node.type === 'input' && node.props.type === 'checkbox').props.onChange({ target: { checked: true } });
+  }
+  try {
+    global.fetch = async (url, options) => { sent.push({ url, body: JSON.parse(options.body) }); return Response.json({ success: true }); };
+    for (const password of ['A!aaaaa', 'aaaaaaa!', 'Abcdefg1', 'Abcdefg ']) {
+      fill(password);
+      await find(render(), node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+      assert.equal(sent.length, 0);
+      assert.match(find(render(), node => node.props?.error === true).props.children, /от 8 до 128.*заглавную букву.*спецсимвол/);
+    }
+    fill('A!aaaaaa');
+    await find(render(), node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+    assert.deepEqual(sent, [{ url: '/api/setup-password', body: { token: 'x'.repeat(43), password: 'A!aaaaaa' } }]);
+    assert.deepEqual(redirects, ['/']);
+  } finally { global.fetch = originalFetch; }
+});
+
 test('invitations are random, hashed, and expire at 24 hours / 15 minutes', () => {
   const invitation = security.issueInvite('INVITE', 1000), reset = security.issueInvite('RESET', 1000);
   assert.match(invitation.token, /^[\w-]{43}$/);
@@ -429,12 +481,19 @@ test('password setup validates hashed invitation and consumes it atomically', as
     $transaction: async fn => fn(prisma),
   };
   const route = loader({ prisma })('src/app/api/setup-password/route.ts');
-  const body = { token: 'x'.repeat(43), password: 'a secure long phrase' };
-  assert.equal((await route.POST(post('/api/setup-password', { ...body, password: 'short' }))).status, 400);
+  const body = { token: 'x'.repeat(43), password: 'A!aaaaaa' };
+  for (const password of ['A!aaaaa', 'aaaaaaa!', 'Abcdefg1', 'Abcdefg ', 'A!' + 'a'.repeat(127)]) {
+    const response = await route.POST(post('/api/setup-password', { ...body, password }));
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /заглавную букву.*спецсимвол/);
+    assert.equal(query, undefined, 'invalid passwords must not reach the user lookup');
+    assert.equal(write, undefined, 'invalid passwords must not change credentials');
+  }
   assert.equal((await route.POST(post('/api/setup-password', body))).status, 200);
   assert.equal(query.inviteTokenHash, security.hashToken(body.token)); assert.ok(query.inviteExpiresAt.gt instanceof Date);
   assert.equal(write.data.inviteTokenHash, null); assert.equal(write.data.inviteExpiresAt, null);
   assert.deepEqual(write.data.authVersion, { increment: 1 });
+  assert.equal(await security.verifyPassword(body.password, write.data.passwordHash), true);
   assert.equal((await route.POST(post('/api/setup-password', body))).status, 400);
 });
 test('MFA enrollment requires password, persists only encrypted secrets, and consumes confirmation once', async () => {

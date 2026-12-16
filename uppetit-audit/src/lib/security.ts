@@ -1,16 +1,14 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
 import { compare } from 'bcryptjs';
-import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from './sessionPolicy';
+import { MAX_PASSWORD_LENGTH } from './sessionPolicy';
 import { normalizeOneTimeCode } from './oneTimeCode';
+
+export { passwordIsAllowed } from './passwordPolicy';
 
 const derivePassword = (password: string, salt: string) => new Promise<Buffer>((resolve, reject) => {
   scrypt(password, salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 }, (error, key) => error ? reject(error) : resolve(key));
 });
 export const hashToken = (value: string) => createHash('sha256').update(value).digest('hex');
-
-export function passwordIsAllowed(password: string) {
-  return password.length >= MIN_PASSWORD_LENGTH && password.length <= MAX_PASSWORD_LENGTH;
-}
 
 export async function hashPassword(password: string) {
   const salt = randomBytes(16).toString('hex');

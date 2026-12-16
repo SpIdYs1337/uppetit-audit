@@ -2,19 +2,19 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { z } from 'zod';
 import { hashPassword, hashToken } from '@/lib/security';
-import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from '@/lib/sessionPolicy';
+import { passwordIsAllowed, PASSWORD_REQUIREMENTS } from '@/lib/passwordPolicy';
 import { clientAddress, consumeRateLimit } from '@/lib/rateLimit';
 
 const schema = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-  password: z.string().min(MIN_PASSWORD_LENGTH, 'Пароль должен содержать не менее 15 символов').max(MAX_PASSWORD_LENGTH),
+  password: z.string().refine(passwordIsAllowed, PASSWORD_REQUIREMENTS),
 });
 export async function POST(request: Request) {
   if (!await consumeRateLimit('setup-password-ip', clientAddress(request), 50)) {
     return NextResponse.json({ error: 'Слишком много попыток. Повторите через 15 минут.' }, { status: 429 });
   }
   const parsed = schema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Проверьте пароль и ссылку: минимум 15, максимум 128 символов' }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: `Проверьте ссылку. ${PASSWORD_REQUIREMENTS}` }, { status: 400 });
   const inviteTokenHash = hashToken(parsed.data.token);
   if (!await consumeRateLimit('setup-password-token', inviteTokenHash, 10)) {
     return NextResponse.json({ error: 'Слишком много попыток' }, { status: 429 });
