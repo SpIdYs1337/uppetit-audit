@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Run a pinned copy of this script as root, passing the full release commit SHA.
+# An optional second argument resumes a verified backup before activation.
 set -Eeuo pipefail
 umask 077
 
@@ -7,6 +8,7 @@ REPO_DIR=/var/www
 APP_DIR=/var/www/uppetit-audit
 OLD_COMMIT=667fedd5d1695040ff8154c6b24085ed025c1f63
 TARGET_COMMIT=${1:?Pass the full release commit SHA}
+RESUME_BACKUP_DIR=${2:-}
 [[ "$TARGET_COMMIT" =~ ^[0-9a-f]{40}$ ]]
 test "$(id -u)" = 0
 test ! -e /run/uppetit-maintenance
@@ -25,31 +27,73 @@ nginx -t
 df -h "$APP_DIR" /root
 
 mkdir -p /root/uppetit-backups
-BACKUP_DIR=$(mktemp -d /root/uppetit-backups/"$(date -u +%Y%m%dT%H%M%SZ)"-3.3.5-XXXXXX)
+if [ -n "$RESUME_BACKUP_DIR" ]; then
+  [[ "$RESUME_BACKUP_DIR" =~ ^/root/uppetit-backups/[0-9]{8}T[0-9]{6}Z-3\.3\.5-[[:alnum:]]{6}$ ]]
+  BACKUP_DIR=$(realpath -e -- "$RESUME_BACKUP_DIR")
+  test "$BACKUP_DIR" = "$RESUME_BACKUP_DIR"
+  test -d "$BACKUP_DIR/staging/uppetit-audit"
+  test -d "$BACKUP_DIR/environment"
+  test ! -e "$BACKUP_DIR/next-before"
+  test ! -e "$BACKUP_DIR/next-failed"
+  test -s "$BACKUP_DIR/env-before.sha256"
+  test -s "$BACKUP_DIR/backups.sha256"
+  sha256sum -c "$BACKUP_DIR/env-before.sha256"
+  sha256sum -c "$BACKUP_DIR/backups.sha256"
+  echo "Resuming prepared release in $BACKUP_DIR"
+else
+  BACKUP_DIR=$(mktemp -d /root/uppetit-backups/"$(date -u +%Y%m%dT%H%M%SZ)"-3.3.5-XXXXXX)
+fi
 STAGE_DIR="$BACKUP_DIR/staging/uppetit-audit"
 mkdir -p "$BACKUP_DIR/environment" "$BACKUP_DIR/staging"
-pm2 jlist > "$BACKUP_DIR/pm2-before.json"
-node - "$BACKUP_DIR/pm2-before.json" <<'NODE'
+pm2 jlist > "$BACKUP_DIR/pm2-preflight.json"
+node - "$BACKUP_DIR/pm2-preflight.json" <<'NODE'
 const fs = require('node:fs');
 const app = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).find(p => p.name === 'uppetit');
 if (app?.pm2_env?.status !== 'online' || app.pm2_env.pm_cwd !== '/var/www/uppetit-audit') {
   throw Error('Expected PM2 uppetit online in /var/www/uppetit-audit');
 }
 NODE
-for file in "$APP_DIR"/.env*; do
-  [ -f "$file" ] || continue
-  cp -p -- "$file" "$BACKUP_DIR/environment/"
-  sha256sum "$file" >> "$BACKUP_DIR/env-before.sha256"
-done
-test -s "$BACKUP_DIR/env-before.sha256"
-git diff > "$BACKUP_DIR/server-before.patch"
-tar --exclude=uppetit-audit/node_modules --exclude=uppetit-audit/.next/cache \
-  -czf "$BACKUP_DIR/app-before.tar.gz" -C "$REPO_DIR" uppetit-audit
-tar -tzf "$BACKUP_DIR/app-before.tar.gz" > "$BACKUP_DIR/app-before-files.txt"
-sha256sum "$BACKUP_DIR/app-before.tar.gz" > "$BACKUP_DIR/backups.sha256"
+if [ -z "$RESUME_BACKUP_DIR" ]; then
+  cp -p -- "$BACKUP_DIR/pm2-preflight.json" "$BACKUP_DIR/pm2-before.json"
+  for file in "$APP_DIR"/.env*; do
+    [ -f "$file" ] || continue
+    cp -p -- "$file" "$BACKUP_DIR/environment/"
+    sha256sum "$file" >> "$BACKUP_DIR/env-before.sha256"
+  done
+  test -s "$BACKUP_DIR/env-before.sha256"
+  git diff > "$BACKUP_DIR/server-before.patch"
+  tar --exclude=uppetit-audit/node_modules --exclude=uppetit-audit/.next/cache \
+    -czf "$BACKUP_DIR/app-before.tar.gz" -C "$REPO_DIR" uppetit-audit
+  tar -tzf "$BACKUP_DIR/app-before.tar.gz" > "$BACKUP_DIR/app-before-files.txt"
+  sha256sum "$BACKUP_DIR/app-before.tar.gz" > "$BACKUP_DIR/backups.sha256"
+fi
+
+# A resumed build on the 2 GiB VPS needs paging space alongside the live app.
+if [ -n "$RESUME_BACKUP_DIR" ] && [ "$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)" -eq 0 ]; then
+  BUILD_SWAP=/root/uppetit-build.swap
+  if [ -e "$BUILD_SWAP" ]; then
+    echo "Inactive swap file already exists: $BUILD_SWAP. Stopping without overwriting it."
+    exit 1
+  fi
+  AVAILABLE_KB=$(df -Pk /root | awk 'NR==2 {print $4}')
+  if [ "$AVAILABLE_KB" -lt 2097152 ]; then
+    echo 'At least 2 GiB free disk space is required for 1 GiB swap and the resumed build.'
+    exit 1
+  fi
+  dd if=/dev/zero of="$BUILD_SWAP" bs=1M count=1024 status=progress conv=excl
+  chmod 600 "$BUILD_SWAP"
+  mkswap "$BUILD_SWAP"
+  swapon "$BUILD_SWAP"
+  free -h
+fi
 
 git archive "$TARGET_COMMIT" uppetit-audit | tar -x -C "$BACKUP_DIR/staging"
-ln -s "$APP_DIR/node_modules" "$STAGE_DIR/node_modules"
+if [ -L "$STAGE_DIR/node_modules" ]; then
+  test "$(readlink -f "$STAGE_DIR/node_modules")" = "$(readlink -f "$APP_DIR/node_modules")"
+else
+  test ! -e "$STAGE_DIR/node_modules"
+  ln -s "$APP_DIR/node_modules" "$STAGE_DIR/node_modules"
+fi
 for file in "$BACKUP_DIR/environment"/.env*; do
   [ -f "$file" ] || continue
   cp -p -- "$file" "$STAGE_DIR/"
