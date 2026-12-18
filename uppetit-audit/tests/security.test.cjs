@@ -315,7 +315,9 @@ test('JWT reads current database permissions and rejects old, deleted or revoked
   assert.equal(await config.callbacks.jwt({ token: { id: actor.id } }), null);
   let token = await config.callbacks.jwt({ token: { id: actor.id, sessionId: 'session', role: 'ADMIN' } });
   assert.equal(token.role, 'AUDITOR');
-  user.role = 'ADMIN'; token = await config.callbacks.jwt({ token }); assert.equal(token.mfaRequired, true);
+  user.role = 'ADMIN'; token = await config.callbacks.jwt({ token }); assert.equal(token.mfaRequired, false);
+  user.totpEnabled = true; token = await config.callbacks.jwt({ token }); assert.equal(token.mfaRequired, true);
+  record.mfaVerified = true; token = await config.callbacks.jwt({ token }); assert.equal(token.mfaRequired, false);
   user.authVersion++; assert.equal(await config.callbacks.jwt({ token }), null);
   user.authVersion--; exists = false; assert.equal(await config.callbacks.jwt({ token }), null);
 });
@@ -515,7 +517,7 @@ test('MFA enrollment requires password, persists only encrypted secrets, and con
     $transaction: async fn => fn(prisma),
   };
   const route = loader({ prisma,
-    '@/lib/requireAuth': { requireAuth: async (roles, options) => { assert.deepEqual(roles, ['ADMIN']); assert.equal(options.allowMfaEnrollment, true); return { error: null, session: { ...session, user: { id: 'admin', role: 'ADMIN' } } }; } },
+    '@/lib/requireAuth': { requireAuth: async (roles, options) => { assert.equal(roles, undefined); assert.equal(options.allowMfaEnrollment, true); return { error: null, session: { ...session, user: { id: 'admin', role: 'ADMIN' } } }; } },
     '@/lib/security': { ...security, verifyPassword: async password => password === 'password' },
   })('src/app/api/mfa/route.ts');
   assert.equal((await route.POST(post('/api/mfa', { action: 'start', password: 'wrong' }))).status, 403);

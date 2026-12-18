@@ -42,7 +42,7 @@ export default function SetupMfaPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  if (session?.user.role !== 'ADMIN') return <p className="p-8">Настройка доступна администраторам.</p>;
+  if (!session?.user) return <p className="p-8">Загрузка…</p>;
   return <main className="min-h-screen bg-dotted bg-[var(--background)] text-[var(--foreground)] flex items-center justify-center p-4 sm:p-6 relative">
     <section className="ui-panel w-full max-w-lg p-5 sm:p-6 space-y-5"><div className="flex justify-end"><ThemeToggle /></div>
       <h1 className="text-2xl font-bold">Двухфакторный вход</h1>
@@ -53,14 +53,14 @@ export default function SetupMfaPage() {
         <label className="flex gap-3"><input type="checkbox" checked={saved} onChange={e => setSaved(e.target.checked)} />Я сохранил коды в безопасном месте</label>
         <button disabled={!saved || busy} className="w-full bg-orange-600 text-white rounded-xl p-3 disabled:opacity-40" onClick={async () => {
           setBusy(true);
-          try { await update(); window.location.replace('/admin/users'); }
+          try { await update(); window.location.replace('/profile'); }
           catch { setError('Не удалось обновить сессию. Сохраните коды и войдите заново.'); setBusy(false); }
         }}>Продолжить</button>
       </> : <>
-        <p>{session.user.mfaRequired ? 'Для доступа администратора требуется приложение-аутентификатор.' : 'Здесь можно заменить аутентификатор и получить новые резервные коды.'}</p>
+        <p>Добровольная дополнительная защита аккаунта. Подключите аутентификатор и сохраните резервные коды.</p>
         <label className="block">Текущий пароль<input autoComplete="current-password" type="password" maxLength={128} value={password} onChange={e => setPassword(e.target.value)} className="mt-2 w-full bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl p-3" /></label>
         {!secret && <>
-          {!session.user.mfaRequired && <label className="block">Код текущего аутентификатора или резервный код<input autoComplete="one-time-code" maxLength={32} value={code} onChange={e => setCode(normalizeOneTimeCode(e.target.value))} className="mt-2 w-full bg-[var(--surface-muted)] rounded-xl p-3" /></label>}
+          {session.user.mfaVerified && <label className="block">Код текущего аутентификатора или резервный код<input autoComplete="one-time-code" maxLength={32} value={code} onChange={e => setCode(normalizeOneTimeCode(e.target.value))} className="mt-2 w-full bg-[var(--surface-muted)] rounded-xl p-3" /></label>}
           <button disabled={busy || !password} className="w-full bg-orange-600 text-white rounded-xl p-3 disabled:opacity-40" onClick={() => submit('start')}>Начать настройку</button>
         </>}
         {secret && <>
@@ -80,6 +80,7 @@ export default function SetupMfaPage() {
       </>}
       {error && <p role="alert" className="text-red-600 dark:text-red-400">{error}</p>}
       {error && codeErrorTime && <p className="text-sm ui-muted">Время сервера при проверке: {new Date(codeErrorTime).toLocaleString('ru-RU')}. Сверьте с датой и временем на телефоне.</p>}
+      <a href="/profile" className="ui-button ui-button-secondary">В личный кабинет</a>
       <button onClick={() => secureSignOut()} className="ui-muted underline">Выйти</button>
     </section>
   </main>;

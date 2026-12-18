@@ -70,7 +70,7 @@ export function historyWhere(actor: Actor, filters: AuditFilters): Prisma.AuditW
 export const historyInclude = {
   user: { select: { id: true, login: true, name: true } },
   location: { select: { id: true, name: true, tus: { select: { id: true, name: true, login: true } } } },
-  checklistVersion: { include: { checklist: { select: { id: true, title: true, redThreshold: true, yellowThreshold: true } } } },
+  checklistVersion: { include: { items: { select: { score: true } }, checklist: { select: { id: true, title: true, redThreshold: true, yellowThreshold: true } } } },
   answers: true,
 } satisfies Prisma.AuditInclude;
 
@@ -78,6 +78,7 @@ type HistoryAudit = Prisma.AuditGetPayload<{ include: typeof historyInclude }>;
 export function formatHistoryAudit(audit: HistoryAudit) {
   return {
     ...audit,
+    fullMaxScore: audit.answers.some(answer => answer.isSkipped) ? audit.checklistVersion.items?.reduce((sum, item) => sum + item.score, 0) : audit.maxScore,
     location: audit.location ?? { id: 'deleted', name: audit.locationName || 'Удаленная точка', tus: [] },
     user: { id: audit.user?.id ?? 'deleted', login: audit.auditorName || audit.user?.name || audit.user?.login || 'Удаленный аудитор' },
     checklist: { ...audit.checklistVersion.checklist, version: audit.checklistVersion.version },

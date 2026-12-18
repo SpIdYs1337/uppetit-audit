@@ -9,6 +9,7 @@ import { Location, Checklist } from '@prisma/client';
 
 interface AnswerData {
   isOk: boolean;
+  isSkipped?: boolean;
   photos?: string[];
   comment?: string;
   photoBase64?: string;
@@ -25,6 +26,7 @@ export interface ChecklistItemType {
   order?: number;
   isPhotoRequired?: boolean;
   photoRequirement?: 'OPTIONAL' | 'REQUIRED' | 'VIOLATION';
+  canSkip?: boolean;
 }
 
 export function useAuditRun(actualLocationId: string | null, actualChecklistId: string | null) {
@@ -114,8 +116,9 @@ export function useAuditRun(actualLocationId: string | null, actualChecklistId: 
     if (window.confirm('Прервать аудит и удалить черновик?')) { await clearCurrentDraft(); router.push('/audit'); }
   };
 
-  const handleAnswer = (isOk: boolean) => {
-    setAnswers(prev => ({ ...prev, [currentIndex]: { ...prev[currentIndex], isOk } }));
+  const handleAnswer = (isOk: boolean | null) => {
+    if (isOk === null && !questions[currentIndex]?.canSkip) return;
+    setAnswers(prev => ({ ...prev, [currentIndex]: { ...prev[currentIndex], isOk: isOk !== false, isSkipped: isOk === null } }));
   };
 
   const handleCommentChange = (text: string) => {
@@ -192,6 +195,7 @@ export function useAuditRun(actualLocationId: string | null, actualChecklistId: 
           zone: q.zone || 'Основной раздел',
           questionText: q.text,
           isOk: ans.isOk,
+          isSkipped: ans.isSkipped === true,
           penalty: ans.isOk ? 0 : (Number(q.score) || 0),
           photos: ans.photos || [],
           comment: ans.comment

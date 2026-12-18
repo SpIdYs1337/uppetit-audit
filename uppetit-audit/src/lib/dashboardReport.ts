@@ -30,7 +30,7 @@ export const dashboardAuditSelect = {
   user: { select: person }, location: { select: { name: true, address: true, tus: { select: person }, tu: { select: person } } },
   checklistVersion: { select: { version: true, checklistId: true, checklist: { select: { title: true, redThreshold: true, yellowThreshold: true } },
     items: { select: { id: true, text: true, zone: true, isCritical: true, score: true, photoRequirement: true } } } },
-  answers: { select: { id: true, itemId: true, question: true, zone: true, isOk: true, penalty: true, comment: true, photos: true } },
+  answers: { select: { id: true, itemId: true, question: true, zone: true, isOk: true, isSkipped: true, penalty: true, comment: true, photos: true } },
 } satisfies Prisma.AuditSelect;
 const optionSelect = { locationId: true, userId: true, locationName: true, auditorName: true, user: { select: person }, location: { select: { name: true, tus: { select: person }, tu: { select: person } } },
   checklistVersion: { select: { checklistId: true, checklist: { select: { title: true } } } } } satisfies Prisma.AuditSelect;

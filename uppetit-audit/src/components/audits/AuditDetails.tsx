@@ -130,7 +130,7 @@ export function AuditDetails({ audit: initialAudit, onZoomPhoto, onUpdated }: Au
                     <span className={`text-sm font-bold leading-snug transition-colors ${ans.isOk ? 'text-gray-600 dark:text-zinc-400' : 'text-gray-900 dark:text-zinc-100'}`}>
                       {ans.question}
                     </span>
-                    {ans.isOk ? (
+                    {ans.isSkipped ? <span className="ui-badge">Пропущено</span> : ans.isOk ? (
                       <span className="text-xs font-black text-green-600 dark:text-green-400 bg-green-100 dark:bg-green-900/30 px-2 py-1 rounded-md h-fit whitespace-nowrap transition-colors">✓ Ок</span>
                     ) : (
                       <span className="text-xs font-black text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-900/20 px-2 py-1 rounded-md h-fit whitespace-nowrap transition-colors">-{ans.penalty} б.</span>
@@ -154,7 +154,7 @@ export function AuditDetails({ audit: initialAudit, onZoomPhoto, onUpdated }: Au
                   )}
                 </div>
 
-                {isAdmin && (
+                {isAdmin && !ans.isSkipped && (
                   <div className="mt-4 pt-3 border-t border-gray-100 dark:border-zinc-800/50 flex justify-end transition-colors">
                     <button
                       disabled={Boolean(updatingAnswerId)}

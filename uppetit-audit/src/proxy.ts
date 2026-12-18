@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
+import { isPublicPage } from '@/lib/publicRoutes';
 
 export async function proxy(req: NextRequest) {
   const secureCookie = process.env.AUTH_URL?.startsWith('https://')
@@ -8,12 +9,13 @@ export async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
   const isApi = path.startsWith('/api/');
   const isAuthApi = path.startsWith('/api/auth/');
-  const isPublic = path === '/' || path === '/setup-password';
+  const isPublic = isPublicPage(path);
+  const isRecoveryApi = path === '/api/password-recovery' || path === '/api/password-recovery/confirm';
   const validToken = token?.sessionId && token.absoluteExpiresAt > Date.now();
   // Handlers perform authoritative database checks. A revoked JWT must not
   // redirect users away from the public login or password recovery page.
   let response: NextResponse;
-  if (isApi && !isAuthApi && path !== '/api/setup-password' && !path.startsWith('/api/cron/') && !validToken) {
+  if (isApi && !isAuthApi && !isRecoveryApi && path !== '/api/setup-password' && path !== '/api/profile/email/confirm' && !path.startsWith('/api/cron/') && !validToken) {
     response = NextResponse.json({ error: 'Необходима авторизация' }, { status: 401 });
   } else if (!isApi && !isPublic && !validToken) {
     response = NextResponse.redirect(new URL('/', req.url));
@@ -24,11 +26,11 @@ export async function proxy(req: NextRequest) {
   } else {
     response = NextResponse.next();
   }
-  if (isApi || !isPublic || path === '/setup-password') {
+  if (isApi || path !== '/') {
     response.headers.set('Cache-Control', 'private, no-store, max-age=0');
     response.headers.set('Pragma', 'no-cache');
   }
-  if (isApi && !isAuthApi && path !== '/api/setup-password' && !path.startsWith('/api/cron/')) {
+  if (isApi && !isAuthApi && path !== '/api/setup-password' && path !== '/api/profile/email/confirm' && !path.startsWith('/api/cron/')) {
     const origin = req.headers.get('origin');
     const expectedOrigin = new URL(process.env.AUTH_URL || process.env.NEXTAUTH_URL || req.url).origin;
     if (req.headers.get('sec-fetch-site') === 'cross-site' || (origin && origin !== expectedOrigin)) {

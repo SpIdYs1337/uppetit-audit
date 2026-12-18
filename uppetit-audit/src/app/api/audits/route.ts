@@ -50,6 +50,7 @@ const auditPostSchema = z.object({
     zone: z.string().optional(),
     questionText: z.string(),
     isOk: z.boolean(),
+    isSkipped: z.boolean().optional().default(false),
     photos: z.array(z.string().refine(isAuditPhotoUrl, 'Недопустимая ссылка на фото')).max(20).default([]),
     comment: z.string().max(5000).optional()
   })).min(1).max(1000)

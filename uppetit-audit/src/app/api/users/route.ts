@@ -8,7 +8,7 @@ import { issueInvite } from '@/lib/security';
 export const dynamic = 'force-dynamic';
 const fields = {
   name: z.string().max(200).nullable().optional(),
-  email: z.string().email().max(254).optional().or(z.literal('')),
+  email: z.string().trim().email().max(254).transform(value => value.toLowerCase()).optional().or(z.literal('')),
   login: z.string().trim().min(2).max(200),
   phone: z.string().trim().max(32).nullable().optional(),
   role: z.nativeEnum(Role),
@@ -84,7 +84,7 @@ export async function PUT(request: Request) {
     const user = await prisma.$transaction(async tx => {
       const updated = await tx.user.update({ where: { id: data.id }, data: {
         ...(data.name !== undefined ? { name: data.name || null } : {}),
-        ...(data.email !== undefined ? { email: data.email || null } : {}),
+        ...(data.email !== undefined ? { email: data.email || null, ...(data.email !== current.email ? { emailVerifiedAt: null } : {}) } : {}),
         ...(data.login !== undefined ? { login: data.login } : {}),
         ...(data.phone !== undefined ? { phone: data.phone || null } : {}),
         ...(data.role !== undefined ? { role: data.role } : {}),
@@ -92,6 +92,7 @@ export async function PUT(request: Request) {
         ...(revoke ? { authVersion: { increment: 1 } } : {}),
       }, select });
       if (revoke) await tx.authSession.deleteMany({ where: { userId: data.id } });
+      if (data.email !== undefined && data.email !== current.email) await tx.emailVerification.deleteMany({ where: { userId: data.id } });
       return updated;
     });
     return NextResponse.json(safeUser(user));

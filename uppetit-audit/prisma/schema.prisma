@@ -17,6 +17,9 @@ model User {
   id               String      @id @default(cuid())
   name             String?
   email            String?     @unique
+  emailVerifiedAt  DateTime?
+  emailVerification EmailVerification?
+  passwordRecovery PasswordRecovery?
   login            String      @unique
   phone            String?     @unique
   passwordHash     String?  
@@ -114,6 +117,7 @@ model ChecklistItem {
   isCritical       Boolean          @default(false)
   order            Int              @default(0)
   photoRequirement String           @default("OPTIONAL")
+  canSkip          Boolean          @default(false)
   
   answers          Answer[]
 }
@@ -153,6 +157,7 @@ model Answer {
   item      ChecklistItem? @relation(fields: [itemId], references: [id], onDelete: Cascade)
   zone      String?        @default("Основной раздел")
   question  String?  
+  isSkipped Boolean        @default(false)
   isOk      Boolean 
   penalty   Int            @default(0) 
   photos    String[] 
@@ -173,4 +178,27 @@ model VisitPlan {
   date       DateTime 
   status     String   @default("PLANNED") 
   createdAt  DateTime @default(now())
+}
+
+model EmailVerification {
+  id String @id @default(cuid())
+  userId String @unique
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email String
+  tokenHash String @unique
+  authVersion Int
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+
+model PasswordRecovery {
+  userId          String   @id
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email           String
+  emailVerifiedAt DateTime
+  authVersion     Int
+  tokenHash       String   @unique
+  expiresAt       DateTime
+
+  @@index([expiresAt])
 }

@@ -54,6 +54,7 @@ export async function PATCH(
       return NextResponse.json({ error: 'Ответ не найден в данном аудите' }, { status: 404 });
     }
 
+    if (currentAnswer.isSkipped) return NextResponse.json({ error: 'Пропущенный пункт не редактируется как нарушение' }, { status: 400 });
     const checklistItem = currentAnswer.audit.checklistVersion?.items.find(
       (item) => currentAnswer.itemId ? item.id === currentAnswer.itemId : item.text === currentAnswer.question && (item.zone || 'Основной раздел') === currentAnswer.zone
     );
@@ -76,7 +77,7 @@ export async function PATCH(
     });
 
     // Вычисляем максимальный балл на основе пунктов этой версии чек-листа
-    const maxScore = currentAnswer.audit.checklistVersion?.items.reduce((sum, item) => sum + item.score, 0) || 0;
+    const maxScore = currentAnswer.audit.maxScore ?? currentAnswer.audit.checklistVersion?.items.reduce((sum, item) => sum + item.score, 0) ?? 0;
 
     // Считаем сумму штрафов по неотмеченным пунктам
     const totalPenalty = allAnswers.reduce((sum, ans) => sum + (ans.isOk ? 0 : ans.penalty), 0);

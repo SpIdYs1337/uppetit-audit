@@ -12,9 +12,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Доступ запрещён' }, { status: 401 });
   }
   const now = new Date();
-  const [sessions, limits] = await prisma.$transaction([
+  const [sessions, limits, recoveries] = await prisma.$transaction([
     prisma.authSession.deleteMany({ where: { expiresAt: { lte: now } } }),
     prisma.authRateLimit.deleteMany({ where: { expiresAt: { lte: now } } }),
+    prisma.passwordRecovery.deleteMany({ where: { expiresAt: { lte: now } } }),
   ]);
-  return NextResponse.json({ sessions: sessions.count, limits: limits.count });
+  return NextResponse.json({ sessions: sessions.count, limits: limits.count, recoveries: recoveries.count });
 }

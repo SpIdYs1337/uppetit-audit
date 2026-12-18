@@ -15,6 +15,7 @@ const checklistItemSchema = z.object({
   score: z.coerce.number().default(0), 
   isCritical: z.coerce.boolean().default(false),
   // Внедряем новое поле
+  canSkip: z.boolean().default(false),
   photoRequirement: z.enum(['OPTIONAL', 'REQUIRED', 'VIOLATION']).optional().default('OPTIONAL'),
 });
 
@@ -92,7 +93,7 @@ export async function GET() {
       return {
         id: cl.id,
         title: cl.title,
-        isArchived: (cl as any).isArchived || false,
+        isArchived: cl.isArchived || false,
         redThreshold: cl.redThreshold,
         yellowThreshold: cl.yellowThreshold,
         allowedRoles: cl.allowedRoles,
@@ -135,6 +136,7 @@ export async function POST(request: Request) {
                 score: item.score,
                 isCritical: item.isCritical,
                 photoRequirement: item.photoRequirement,
+                canSkip: item.canSkip,
                 order: index
               }))
             }
@@ -199,6 +201,7 @@ export async function PUT(request: Request) {
                 score: item.score,
                 isCritical: item.isCritical,
                 photoRequirement: item.photoRequirement,
+                canSkip: item.canSkip,
                 order: index
               }))
             }

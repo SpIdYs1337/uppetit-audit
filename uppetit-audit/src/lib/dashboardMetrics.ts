@@ -1,4 +1,5 @@
 import { reportCalendarDate } from '@/lib/reportDates';
+import { auditThresholds } from '@/lib/auditThresholds';
 
 export type DashboardZone = 'green' | 'yellow' | 'red' | 'unknown';
 export type DashboardAudit = {
@@ -8,7 +9,7 @@ export type DashboardAudit = {
   user?: { id: string; name: string | null; login: string } | null;
   location: { name: string; address: string | null; tus: { id: string; name: string | null; login: string }[]; tu?: { id: string; name: string | null; login: string } | null } | null;
   checklistVersion: { version: number; checklistId: string; checklist: { title: string; redThreshold: number; yellowThreshold: number }; items: { id: string; text: string; zone: string | null; isCritical: boolean; score: number; photoRequirement: string }[] };
-  answers: { id: string; itemId: string | null; question: string | null; zone: string | null; isOk: boolean; penalty: number; comment: string | null; photos: string[] }[];
+  answers: { id: string; itemId: string | null; question: string | null; zone: string | null; isOk: boolean; isSkipped?: boolean; penalty: number; comment: string | null; photos: string[] }[];
 };
 export const dashboardPct = (part: number, total: number) => total > 0 ? Math.round(part / total * 1000) / 10 : null;
 const round = (value: number) => Math.round(value * 10) / 10;
@@ -16,18 +17,21 @@ export function dashboardAuditFacts(audit: DashboardAudit) {
   // Missing historic denominators are excluded, rather than estimated from a different checklist version.
   const validScore = audit.maxScore !== null && audit.maxScore > 0 && audit.score >= 0 && audit.score <= audit.maxScore;
   const max = validScore ? audit.maxScore! : 0;
-  const zone: DashboardZone = !validScore ? 'unknown' : audit.score >= audit.checklistVersion.checklist.yellowThreshold ? 'green' : audit.score >= audit.checklistVersion.checklist.redThreshold ? 'yellow' : 'red';
-  const answers = audit.answers.map(answer => {
+  const fullMax = audit.answers.some(answer => answer.isSkipped) ? audit.checklistVersion.items.reduce((sum, item) => sum + item.score, 0) : max;
+  const cutoffs = auditThresholds(max, fullMax, audit.checklistVersion.checklist.redThreshold, audit.checklistVersion.checklist.yellowThreshold);
+  const zone: DashboardZone = !validScore ? 'unknown' : audit.score >= cutoffs.yellow ? 'green' : audit.score >= cutoffs.red ? 'yellow' : 'red';
+  const allAnswers = audit.answers.map(answer => {
     const matches = audit.checklistVersion.items.filter(item => answer.itemId ? item.id === answer.itemId : item.text === answer.question && (item.zone || 'Основной раздел') === (answer.zone || 'Основной раздел'));
     const item = matches.length === 1 ? matches[0] : null;
     return { ...answer, question: answer.question || item?.text || 'Вопрос без названия', zone: answer.zone || item?.zone || 'Основной раздел',
       critical: item?.isCritical === true, matched: !!item,
       photoRequired: item?.photoRequirement === 'REQUIRED' || (item?.photoRequirement === 'VIOLATION' && !answer.isOk) };
   });
+  const answers = allAnswers.filter(answer => !answer.isSkipped);
   const failed = answers.filter(answer => !answer.isOk);
   const name = audit.locationName || audit.location?.name || 'Удалённая точка';
   const tu = audit.tuName && audit.tuName !== 'Не был назначен' ? audit.tuName : audit.location?.tus.map(user => user.name || user.login).join(', ') || audit.location?.tu?.name || audit.location?.tu?.login || 'Не назначен';
-  return { max, validScore, pct: dashboardPct(audit.score, max), zone, answers, failed, critical: failed.filter(answer => answer.critical),
+  return { max, validScore, pct: dashboardPct(audit.score, max), zone, answers, allAnswers, failed, critical: failed.filter(answer => answer.critical),
     name, tu, locationKey: audit.locationId || `deleted:${name}`, auditor: audit.auditorName || audit.user?.name || audit.user?.login || 'Удалённый аудитор' };
 }
 type Problem = { key: string; question: string; section: string; checklist: string; checked: Set<string>; failed: Set<string>; locations: Map<string, Set<string>>; criticalLocations: Set<string>; incidents: number; critical: number; penalty: number; photos: number; comments: number; lastAuditId: string };

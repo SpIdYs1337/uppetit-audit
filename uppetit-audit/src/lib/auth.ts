@@ -63,7 +63,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       token.role = record.user.role;
       token.name = record.user.name || record.user.login;
       token.mfaVerified = record.mfaVerified;
-      token.mfaRequired = record.user.role === 'ADMIN' && (!record.user.totpEnabled || !record.mfaVerified);
+      token.mfaRequired = record.user.totpEnabled && !record.mfaVerified;
       // Retain the claim name for installed clients; it now holds a rolling deadline.
       token.absoluteExpiresAt = sessionExpiresAt(record, record.user.role);
       token.authVersion = record.user.authVersion;

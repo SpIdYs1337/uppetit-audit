@@ -69,7 +69,7 @@ function AuditRunForm() {
   const isAnswered = currentAns?.isOk !== undefined;
   
   let needsPhoto = false;
-  if (currentQ) {
+  if (currentQ && !currentAns?.isSkipped) {
     if (currentQ.photoRequirement === 'REQUIRED') {
       needsPhoto = true;
     } else if (currentQ.photoRequirement === 'VIOLATION' && currentAns?.isOk === false) {

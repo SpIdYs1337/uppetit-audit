@@ -7,6 +7,7 @@ export interface ParsedAnswer {
   zone?: string;
   question: string;
   isOk: boolean;
+  isSkipped?: boolean;
   penalty: number;
   comment?: string;
   photos?: string[];
@@ -23,6 +24,7 @@ export type EnrichedLocation = Location & {
 
 // ИЗМЕНЕНО: Базовый тип аудита теперь использует обновленную EnrichedLocation
 export type EnrichedAudit = Audit & {
+  fullMaxScore?: number | null;
   location?: EnrichedLocation | null;
   user?: { id: string; login: string } | null;
   checklist?: { id: string; title: string; version: number; redThreshold?: number; yellowThreshold?: number } | null;

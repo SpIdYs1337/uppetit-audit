@@ -149,7 +149,7 @@ const AuditPDF = ({ audit, maxScore, logoBase64 }: { audit: EnrichedAudit, maxSc
             <Text style={styles.question}>{ans.question}</Text>
             
             <View style={styles.statusRow}>
-              {ans.isOk ? (
+              {ans.isSkipped ? <Text>Пропущено — не входит в оценку</Text> : ans.isOk ? (
                 <Text style={styles.statusOk}>✓ Соответствие нормам</Text>
               ) : (
                 // Убрал фрагменты <>, обернул во View для безопасности
@@ -222,7 +222,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
       console.warn('Логотип logo3.png не найден в папке public:', e);
     }
 
-    const maxScore = audit.checklistVersion?.items.reduce((sum: number, item: ChecklistItem) => sum + item.score, 0) || 0;
+    const maxScore = audit.maxScore ?? audit.checklistVersion?.items.reduce((sum: number, item: ChecklistItem) => sum + item.score, 0) ?? 0;
 
     const stream = await renderToStream(
       <AuditPDF audit={audit as EnrichedAudit} maxScore={maxScore} logoBase64={logoBase64} />

@@ -3,6 +3,7 @@ import Image from 'next/image';
 
 interface Question {
   isCritical?: boolean;
+  canSkip?: boolean;
   zone?: string;
   text: string;
   score: number;
@@ -12,6 +13,7 @@ interface Question {
 
 interface Answer {
   isOk?: boolean;
+  isSkipped?: boolean;
   comment?: string;
   photos?: string[];
 }
@@ -20,7 +22,7 @@ interface QuestionCardAuditState {
   handlers: {
     handleRemovePhoto: (idx: number) => void;
     handleCommentChange: (val: string) => void;
-    handleAnswer: (isOk: boolean) => void;
+    handleAnswer: (isOk: boolean | null) => void;
     handlePhotoCapture: (e: React.ChangeEvent<HTMLInputElement>) => void;
   };
   fileInputRef: RefObject<HTMLInputElement | null>;
@@ -111,9 +113,9 @@ export function QuestionCard({ currentQ, currentAnswer, audit }: QuestionCardPro
       {/* Нижняя часть (Кнопки): Всегда приклеена к низу карточки */}
       <div className="px-6 pb-6 pt-2 shrink-0 bg-white dark:bg-zinc-900 z-10 space-y-3">
         <button
-          aria-pressed={currentAnswer?.isOk === true} onClick={() => handlers.handleAnswer(true)}
+          aria-pressed={currentAnswer?.isOk === true && !currentAnswer?.isSkipped} onClick={() => handlers.handleAnswer(true)}
           className={`w-full py-4 rounded-2xl font-bold border-2 transition-colors active:scale-[0.98] ${
-            currentAnswer?.isOk === true
+            currentAnswer?.isOk === true && !currentAnswer?.isSkipped
               ? 'bg-green-50 dark:bg-green-900/20 border-green-500 dark:border-green-500 text-green-700 dark:text-green-400 shadow-sm'
               : 'border-gray-200 dark:border-zinc-700 text-gray-400 dark:text-zinc-500 hover:border-green-200 dark:hover:border-green-900/50 hover:text-green-600 dark:hover:text-green-400'
           }`}
@@ -155,6 +157,8 @@ export function QuestionCard({ currentQ, currentAnswer, audit }: QuestionCardPro
             </button>
           </div>
         </div>
+        {currentQ.canSkip && <button type="button" aria-pressed={!!currentAnswer?.isSkipped} onClick={() => handlers.handleAnswer(null)} className={'w-full py-3 rounded-2xl border-2 font-semibold ' + (currentAnswer?.isSkipped ? 'border-orange-500 bg-orange-50 dark:bg-orange-950 text-orange-700 dark:text-orange-300' : 'border-gray-200 dark:border-zinc-700')}>Пропустить</button>}
+        {currentAnswer?.isSkipped && <p className="text-xs ui-muted">Пункт исключён из оценки. Фото не требуется.</p>}
       </div>
     </div>
   );

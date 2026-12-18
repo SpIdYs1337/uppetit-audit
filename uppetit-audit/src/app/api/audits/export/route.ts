@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs';
 import { auditAccessWhere, publicUserSelect } from '@/lib/accessControl';
 import { auditFiltersSchema, historyWhere } from '@/lib/auditHistory';
 import { z } from 'zod';
+import { auditThresholds } from '@/lib/auditThresholds';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,12 +35,13 @@ export async function POST(req: Request) {
       take: 10001,
       include: {
         checklistVersion: {
-          include: { checklist: true }
+          include: { checklist: true, items: { select: { score: true } } }
         },
         location: {
           include: { tus: { select: publicUserSelect } }
         },
         user: { select: publicUserSelect },
+        answers: { select: { isSkipped: true } },
       },
       orderBy: [{ date: 'desc' }, { id: 'desc' }]
     });
@@ -78,16 +80,16 @@ export async function POST(req: Request) {
       const defaultYellow = max > 0 ? max * 0.9 : 90;
       const defaultRed = max > 0 ? max * 0.7 : 70;
 
-      const redThreshold = audit.checklistVersion?.checklist?.redThreshold ?? defaultRed;
-      const yellowThreshold = audit.checklistVersion?.checklist?.yellowThreshold ?? defaultYellow;
+      const full = audit.answers?.some(answer => answer.isSkipped) ? audit.checklistVersion.items?.reduce((sum, item) => sum + item.score, 0) : max;
+      const { red: redThreshold, yellow: yellowThreshold } = auditThresholds(max, full, audit.checklistVersion?.checklist?.redThreshold ?? defaultRed, audit.checklistVersion?.checklist?.yellowThreshold ?? defaultYellow);
 
-      let zoneText = 'Красная';
-      let zoneColor = 'FFFF4C4C';
+      let zoneText = max > 0 ? 'Красная' : 'Нет оценки';
+      let zoneColor = max > 0 ? 'FFFF4C4C' : 'FFE5E7EB';
 
-      if (score >= yellowThreshold) {
+      if (max > 0 && score >= yellowThreshold) {
         zoneText = 'Зеленая';
         zoneColor = 'FF4CAF50';
-      } else if (score >= redThreshold) {
+      } else if (max > 0 && score >= redThreshold) {
         zoneText = 'Желтая';
         zoneColor = 'FFFFC107';
       }
@@ -113,7 +115,7 @@ export async function POST(req: Request) {
         auditor: auditorStr,
         score: score,
         maxScore: max,
-        percentage: percentage.toFixed(1) + '%',
+        percentage: max > 0 ? percentage.toFixed(1) + '%' : '—',
         zone: zoneText
       });
 

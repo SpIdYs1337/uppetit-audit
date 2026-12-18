@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { signIn, getSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import Link from 'next/link';
 import { PrivacyModal } from '@/components/PrivacyModal';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button, Field, Icon, Notice } from '@/components/ui';
@@ -70,12 +71,13 @@ export default function LoginPage() {
           </> : <Field label={recovery ? 'Резервный код' : 'Код аутентификатора'}><input key={recovery ? 'recovery' : 'totp'} autoFocus className={'ui-field auth-input auth-code font-mono ' + (recovery ? '' : '!text-center !text-2xl tracking-[.35em]')} autoComplete="one-time-code" inputMode={recovery ? 'text' : 'numeric'} required pattern={recovery ? '[a-fA-F0-9]{20}' : '[0-9]{6}'} maxLength={32} value={code} onChange={e => setCode(normalizeOneTimeCode(e.target.value).toLowerCase())} disabled={busy} placeholder={recovery ? '20 символов' : '000000'} /></Field>}
           {error && <Notice error>{error}</Notice>}
           <Button type="submit" loading={busy} className="auth-submit w-full">{challenge ? 'Подтвердить' : 'Войти в систему'}{!busy && <Icon name="arrow" className="auth-submit-arrow h-4 w-4" />}</Button>
+          {!challenge && <Link href="/forgot-password" className="ui-button ui-button-ghost w-full">Забыли пароль?</Link>}
           {challenge && <div className="auth-mfa-actions flex flex-col gap-1"><Button variant="ghost" disabled={busy} onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Использовать аутентификатор' : 'Использовать резервный код'}</Button><Button variant="ghost" disabled={busy} onClick={back}><Icon name="arrow" />Вернуться к входу</Button></div>}
         </form>
       </div>
       <footer className="auth-policy"><span>Авторизуясь в системе, вы соглашаетесь с</span><button type="button" onClick={() => setPrivacy(true)}>Политикой обработки персональных данных</button></footer>
     </section>
-    <p className="auth-footnote"><Icon name="shield" className="h-4 w-4" />Внутренний сервис для сотрудников</p>
+    <p className="auth-footnote"><Icon name="shield" className="h-4 w-4" />Внутренний сервис для сотрудников · <a className="underline" href="mailto:sos@uppetit.ru">sos@uppetit.ru</a></p>
     <PrivacyModal isOpen={privacy} onClose={() => setPrivacy(false)} />
   </main>;
 }

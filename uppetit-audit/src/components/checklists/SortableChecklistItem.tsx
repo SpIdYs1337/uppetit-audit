@@ -105,6 +105,7 @@ export function SortableChecklistItem({ item, handleUpdateItem, handleRemoveItem
         </div>
       </div>
 
+      <label className="flex items-center gap-2 text-xs font-semibold shrink-0" title="Добавляет третий ответ при проверке. Пропущенный пункт исключается из оценки."><input type="checkbox" checked={!!item.canSkip} onChange={e => handleUpdateItem(item.id, 'canSkip', e.target.checked)} />Можно пропустить</label>
       {/* Кнопка "Критичный вопрос" */}
       <button 
         onClick={() => handleUpdateItem(item.id, 'isCritical', !item.isCritical)} 

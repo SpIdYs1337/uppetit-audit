@@ -77,9 +77,9 @@ export function FinalStep({ audit }: FinalStepProps) {
                   <div className="flex items-center gap-2">
                     {hasPhoto && <span title="Фото прикреплено" className="text-sm">📸</span>}
                     <span className="font-bold">
-                      {isOk === true ? <span className="text-green-500 dark:text-green-400">Всё отлично</span> :
+                      {ans?.isSkipped ? <span className="text-orange-600 dark:text-orange-400">Пропущено — без оценки</span> : isOk === true ? <span className="text-green-500 dark:text-green-400">Всё отлично</span> :
                        isOk === false ? <span className="text-red-500 dark:text-red-400">Проблема</span> :
-                       <span className="text-gray-400 dark:text-zinc-500">Пропущено</span>}
+                       <span className="text-gray-400 dark:text-zinc-500">Нет ответа</span>}
                     </span>
                   </div>
                   <button

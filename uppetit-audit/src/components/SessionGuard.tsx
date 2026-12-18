@@ -5,6 +5,7 @@ import { getSession, useSession } from 'next-auth/react';
 import { SWRConfig } from 'swr';
 import { clearDrafts } from '@/lib/draftStorage';
 import { clearPrivateCaches } from '@/lib/clientSignOut';
+import { isPublicPage } from '@/lib/publicRoutes';
 
 export function SessionGuard({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
@@ -24,8 +25,8 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
       window.location.replace(session.user.mfaRequired ? '/setup-mfa' : session.user.role === 'ADMIN' ? '/admin' : '/audit');
       return;
     }
-    if (status === 'unauthenticated' && pathname !== '/' && pathname !== '/setup-password') window.location.replace('/');
-    if (session?.user.mfaRequired && pathname !== '/setup-mfa' && pathname !== '/' && pathname !== '/setup-password') window.location.replace('/setup-mfa');
+    if (status === 'unauthenticated' && !isPublicPage(pathname)) window.location.replace('/');
+    if (session?.user.mfaRequired && pathname !== '/setup-mfa' && !isPublicPage(pathname)) window.location.replace('/setup-mfa');
   }, [status, pathname, session?.user]);
   useEffect(() => {
     if (!userId) return;
@@ -46,8 +47,11 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
     const timer = setInterval(() => { if (navigator.onLine) void getSession(); }, 60_000);
     return () => { clearInterval(timer); events.forEach(name => window.removeEventListener(name, activity)); };
   }, [userId]);
-  const isPrivate = pathname !== '/' && pathname !== '/setup-password';
+  const isPrivate = !isPublicPage(pathname);
+  // SessionProvider retains the authenticated data during update(). Preserve
+  // the current form while it refreshes; API handlers still validate access.
+  const hasSession = !!session?.user && String(status) !== 'unauthenticated';
   if (!ready || (pathname === '/' && status !== 'unauthenticated')
-    || (isPrivate && (status !== 'authenticated' || (session?.user.mfaRequired && pathname !== '/setup-mfa')))) return null;
+    || (isPrivate && (!hasSession || !session?.user || (session.user.mfaRequired && pathname !== '/setup-mfa')))) return null;
   return <SWRConfig key={userId || 'anonymous'} value={{ provider: () => cache }}>{children}</SWRConfig>;
 }

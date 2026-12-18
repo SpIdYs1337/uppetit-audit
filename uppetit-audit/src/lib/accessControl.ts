@@ -21,8 +21,8 @@ export function planWriteWhere(user: Actor): Prisma.VisitPlanWhereInput {
   return user.role === Role.ADMIN ? {} : { userId: user.id };
 }
 
-type Question = { id: string; text: string; zone: string | null; score: number; photoRequirement: string };
-type InputAnswer = { itemId?: string; questionText?: string; zone?: string; isOk: boolean; photos: string[]; comment?: string };
+type Question = { id: string; text: string; zone: string | null; score: number; photoRequirement: string; canSkip?: boolean };
+type InputAnswer = { itemId?: string; questionText?: string; zone?: string; isOk: boolean; isSkipped?: boolean; photos: string[]; comment?: string };
 
 export function calculateAudit(items: Question[], answers: InputAnswer[]) {
   if (!items.length || answers.length !== items.length) throw new Error('Ответьте на все вопросы чек-листа');
@@ -34,12 +34,14 @@ export function calculateAudit(items: Question[], answers: InputAnswer[]) {
     const item = matching[0];
     seen.add(item.id);
     if (item.score < 0 || !Number.isInteger(item.score)) throw new Error('Некорректные баллы в чек-листе');
-    if ((item.photoRequirement === 'REQUIRED' || (item.photoRequirement === 'VIOLATION' && !answer.isOk)) && !answer.photos.length) {
+    const isSkipped = answer.isSkipped === true;
+    if (isSkipped && !item.canSkip) throw new Error('Этот пункт нельзя пропустить');
+    if (!isSkipped && (item.photoRequirement === 'REQUIRED' || (item.photoRequirement === 'VIOLATION' && !answer.isOk)) && !answer.photos.length) {
       throw new Error('Добавьте обязательную фотографию');
     }
     return { itemId: item.id, question: item.text, zone: item.zone || 'Основной раздел',
-      isOk: answer.isOk, penalty: answer.isOk ? 0 : item.score, photos: answer.photos, comment: answer.comment };
+      isOk: isSkipped || answer.isOk, isSkipped, penalty: isSkipped || answer.isOk ? 0 : item.score, photos: answer.photos, comment: answer.comment };
   });
-  const maxScore = items.reduce((sum, item) => sum + item.score, 0);
+  const maxScore = items.reduce((sum, item) => sum + (normalized.find(answer => answer.itemId === item.id)?.isSkipped ? 0 : item.score), 0);
   return { answers: normalized, maxScore, score: Math.max(0, maxScore - normalized.reduce((sum, answer) => sum + answer.penalty, 0)) };
 }

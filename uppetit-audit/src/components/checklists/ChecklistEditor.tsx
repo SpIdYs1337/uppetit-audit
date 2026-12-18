@@ -11,6 +11,7 @@ export interface ChecklistItemType {
   score: number | string;
   isCritical: boolean;
   photoRequirement?: 'OPTIONAL' | 'REQUIRED' | 'VIOLATION';
+  canSkip?: boolean;
 }
 
 export type ExtendedChecklist = Checklist & {

@@ -19,7 +19,7 @@ test('generated service worker caches public assets and uses the network for pri
     self, define: self.define, importScripts: value => imported.push(value),
   });
   assert.ok(manifest?.length, 'Run npm run build before this test');
-  assert.equal(manifest.some(entry => /^\/(api|admin|audit|setup-password|setup-mfa)(\/|\?|$)/.test(entry.url) || entry.url === '/'), false);
+  assert.equal(manifest.some(entry => /^\/(api|admin|audit|setup-password|setup-mfa|forgot-password|reset-password)(\/|\?|$)/.test(entry.url) || entry.url === '/'), false);
   assert.equal(routes.length, 2);
   const request = (pathname, mode = 'cors', rsc = '') => ({
     url: new URL(`https://app.example${pathname}`), sameOrigin: true, request: { mode, headers: { get: name => name === 'RSC' ? rsc : null } },
