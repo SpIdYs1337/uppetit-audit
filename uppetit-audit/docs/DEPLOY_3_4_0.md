@@ -4,6 +4,8 @@
 
 ## 1. Настроить ящик отправителя
 
+Этот шаг можно отложить: релиз работает без SMTP. При отсутствии почтовых параметров подтверждение адреса и восстановление пароля возвращают сообщение о недоступности почты; вход, профиль, TOTP и проверки работают отдельно. Режим `preview` на production не включайте.
+
 Войдите в действующий служебный ящик Яндекс 360, например `sos@uppetit.ru`. В настройках почты, в разделе почтовых программ, разрешите подключение с помощью паролей приложений. В Яндекс ID откройте «Безопасность» → «Пароли приложений», выберите «Почта» и создайте отдельный пароль с названием `UPPETIT Audit SMTP`. Сохраните его. Параметры Яндекса: `smtp.yandex.ru`, порт 465, TLS, полный адрес ящика и пароль приложения. [Документация SMTP](https://yandex.ru/support/yandex-360/business/mail/ru/mail-clients/others) и [пароли приложений](https://yandex.ru/support/id/ru/authorization/app-passwords).
 
 В SSH получите утилиту из проверенного коммита. Вместо `RELEASE_SHA` подставьте полный SHA релиза из чата:
@@ -46,12 +48,14 @@ require('@next/env').loadEnvConfig(process.cwd(), false)
 const db = new URL(process.env.DATABASE_URL)
 const auth = new URL(process.env.AUTH_URL || process.env.NEXTAUTH_URL)
 console.log({ databaseHost: db.hostname, database: db.pathname, authOrigin: auth.origin,
-  smtpConfigured: ['SMTP_HOST','SMTP_PORT','SMTP_USER','SMTP_PASSWORD','SMTP_FROM'].every(key => !!process.env[key]),
+  smtpConfigured: ['SMTP_USER','SMTP_PASSWORD','SMTP_FROM'].every(key => !!process.env[key]),
   preview: process.env.MAIL_TRANSPORT === 'preview' })
 NODE
 ```
 
-Ожидаем `audit_db` на локальном PostgreSQL, адрес `https://audituppetit.ru`, `smtpConfigured: true`, `preview: false`. Если окружение процесса PM2 задаёт собственные `DATABASE_URL`, `AUTH_URL` или SMTP-ключи, сверяем их до миграции. Не присылайте содержимое `.env` или полный вывод `pm2 env`.
+Ожидаем `audit_db` на локальном PostgreSQL, адрес `https://audituppetit.ru`, `preview: false`. Для выкладки без почты ожидаем `smtpConfigured: false`. Если окружение процесса PM2 задаёт собственные `DATABASE_URL`, `AUTH_URL` или SMTP-ключи, сверяем их до миграции. Не присылайте содержимое `.env` или полный вывод `pm2 env`.
+
+До остановки сайта выполните `prisma migrate status` с фактическим production-окружением приложения и сверьте владельцев таблиц `User`, `ChecklistItem`, `Answer` с ролью подключения. Для этого релиза ожидаются только две новые pending-миграции: `20261218090000_profile_optional_answers` и `20261218100000_password_recovery`. Pending-миграции тоже дают код возврата 1; отдельно проверьте отсутствие failed-миграций и ошибок подключения. Роль для изменения структуры должна иметь права владельца затрагиваемых таблиц; обычных SELECT/INSERT/UPDATE/DELETE для ALTER TABLE недостаточно.
 
 ## 3. Резервное копирование и подготовка
 
@@ -73,7 +77,8 @@ NODE
   mkdir -p /root/uppetit-backups
   BACKUP_DIR=$(mktemp -d /root/uppetit-backups/"$(date -u +%Y%m%dT%H%M%SZ)"-3.4.0-XXXXXX)
   mkdir "$BACKUP_DIR/environment"
-  for file in /var/www/uppetit-audit/.env*; do
+  for name in .env .env.local .env.production .env.production.local; do
+    file="/var/www/uppetit-audit/$name"
     [ -f "$file" ] || continue
     cp -p -- "$file" "$BACKUP_DIR/environment/"
     sha256sum "$file" >> "$BACKUP_DIR/env.sha256"
@@ -123,6 +128,7 @@ NODE
   sha256sum -c "$BACKUP_DIR/env.sha256"
   npm ci --include=dev
   npx --no-install prisma generate
+  NODE_ENV=production node node_modules/next/dist/bin/next typegen
   npm run typecheck
   node --test tests/security.test.cjs tests/profile.test.cjs tests/password-recovery.test.cjs tests/redesign.test.cjs tests/frontend.test.cjs tests/dashboard.test.cjs
   NODE_ENV=production NODE_OPTIONS=--max-old-space-size=1024 npm run build
@@ -134,7 +140,7 @@ NODE
 
 ## 5. Применить миграции и запустить
 
-Миграции `20261218090000_profile_optional_answers` и `20261218100000_password_recovery` добавляют поля и таблицы. У ранее существующих ответов `isSkipped=false`, у пунктов `canSkip=false`, у ранее указанных адресов нет отметки подтверждения. Проверку почты и резервное копирование выполняем до миграции. Используйте production-окружение приложения для Prisma, чтобы оно получило ту же `DATABASE_URL`.
+Миграции `20261218090000_profile_optional_answers` и `20261218100000_password_recovery` добавляют поля и таблицы. У ранее существующих ответов `isSkipped=false`, у пунктов `canSkip=false`, у ранее указанных адресов нет отметки подтверждения. Резервное копирование выполняем до миграции. Почту можно подключить позднее. Используйте production-окружение приложения для Prisma, чтобы оно получило ту же `DATABASE_URL`.
 
 ```bash
 (
@@ -160,6 +166,8 @@ NODE
 Проверьте `/`, `/forgot-password`, `/reset-password`, `/sw.js` (200) и `/api/profile` без входа (401). Проверка в Nginx должна показывать HTTP/2. Войдите существующей учётной записью, откройте `/api/version` и проверьте `3.4.0`. После успешной проверки сохраните `pm2 save`.
 
 ## 6. Проверить работу с реальной почтой
+
+При выкладке без SMTP этот раздел откладываем до настройки и проверки реальной доставки.
 
 Используйте тестового сотрудника и адрес, к которому есть доступ. Подтвердите почту из профиля реальным письмом. Затем завершите сеанс, откройте «Забыли пароль?», запросите ссылку, измените пароль и войдите с новым паролем. Убедитесь, что старый пароль не работает, повторная ссылка отклоняется и подключённая 2FA продолжает требоваться. Проверьте получение уведомления об изменении пароля. Откройте «Что нового» и пройдите тест с необязательным пунктом.
 
@@ -194,3 +202,25 @@ NODE
 ```
 
 После возврата Git будет в detached HEAD. Следующую попытку выкладки подготовим с учётом этого состояния. Если ошибка произошла до первого перемещения `.next`, достаточно проверить, что прежняя сборка на месте, и возобновить процесс PM2.
+
+## Восстановление после P3018 / 42501 на первом ALTER TABLE
+
+Для проверенного случая на коммите `018f5a2b94300ce711da9e78057f5480cf2fe06f` предусмотрен `ops/repair-3.4.0-migrations.cjs`. Его можно применять, когда первая новая миграция завершилась с PostgreSQL 42501 и нулём выполненных шагов, предыдущие миграции завершены, а сайт остановлен и сборка/резервные копии уже готовы. Скрипт проверяет эти условия, неизменность SQL, целевую базу, конфигурацию и сохранённые копии до изменения схемы.
+
+Получите файл через `git show FIX_COMMIT_SHA:uppetit-audit/ops/repair-3.4.0-migrations.cjs`, используя проверенный SHA исправления из чата, и сохраните его в `/root/uppetit-repair-340.cjs`. Обновлять исходники приложения или пересобирать `.next` для этой операции не требуется. Запуск из `/var/www/uppetit-audit`:
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  source /root/uppetit-deploy-340.env
+  NODE_ENV=production node /root/uppetit-repair-340.cjs "$BACKUP_DIR" \
+    2>&1 | tee "$BACKUP_DIR/migration-repair.log"
+)
+```
+
+Скрипт выполняет точный SQL двух новых миграций через локальное административное подключение `sudo -u postgres psql` в одной транзакции с `ON_ERROR_STOP`. Он выдаёт существующей роли приложения CRUD-доступ к двум новым таблицам и доступ к трём новым полям, проверяет чтение от роли приложения, затем выполняет `migrate resolve --applied` для обоих действительно выполненных SQL-файлов и `migrate status`. Владельцы существующих таблиц и атрибуты роли приложения сохраняются.
+
+Файл `migration-schema-applied` в каталоге резервной копии отмечает успешное завершение SQL-транзакции; `migration-repair-complete` отмечает завершённую сверку истории. При ошибке после первого маркера сначала сверяем схему и историю: полный скрипт повторно не применяется. Если SQL-транзакция завершилась ошибкой, изменения схемы и выдача прав откатываются вместе.
+
+Восстановление проверено на отдельной локальной PostgreSQL 16 с Prisma 6.19.3: воспроизведены P3018/42501 с ограниченной ролью; ошибка в конце транзакции откатывает новые таблицы и поля; после успешного применения роль читает новые объекты, существующие данные MFA и владельцы сохраняются, обе миграции отражаются в истории, статус базы актуален. Для последующих релизов подготовьте административное подключение для миграций до остановки сайта.
